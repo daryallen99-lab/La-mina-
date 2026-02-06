@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>⛏️ Mina Virtual PRO</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial,sans-serif;
+    background:radial-gradient(circle,#222,#000);
+    color:white;
+    text-align:center;
+}
+h1{
+    font-size:42px;
+    margin:15px;
+    color:#00ffcc;
+    text-shadow:0 0 20px #00ffcc;
+}
+button{
+    padding:14px 22px;
+    margin:8px;
+    font-size:16px;
+    border:none;
+    border-radius:14px;
+    cursor:pointer;
+    background:#00ffcc;
+    font-weight:bold;
+    box-shadow:0 0 12px #00ffcc;
+}
+button:hover{transform:scale(1.05);}
+
+#panelJuego{display:none;}
+
+#stats{
+    display:flex;
+    justify-content:center;
+    flex-wrap:wrap;
+    gap:15px;
+    margin:10px;
+}
+
+.statBox{
+    padding:12px;
+    border:2px solid magenta;
+    border-radius:14px;
+    min-width:180px;
+    background:rgba(0,0,0,0.75);
+    box-shadow:0 0 15px magenta;
+}
+
+#tablero{
+    display:grid;
+    grid-template-columns:repeat(12,1fr);
+    gap:4px;
+    max-width:92vw;
+    margin:15px auto;
+}
+
+.celda{
+    aspect-ratio:1/1;
+    background:#333;
+    border-radius:8px;
+    cursor:pointer;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:20px;
+    transition:0.25s;
+}
+.celda:hover{background:#444;}
+
+.revelado{
+    animation:pop 0.35s ease;
+}
+@keyframes pop{
+    0%{transform:scale(0.3);}
+    100%{transform:scale(1);}
+}
+
+#historial{
+    max-width:400px;
+    margin:15px auto;
+    padding:12px;
+    border:2px solid gold;
+    border-radius:14px;
+    background:rgba(0,0,0,0.7);
+    text-align:left;
+    height:130px;
+    overflow:auto;
+}
+
+#bloqueoBox,#finalBox{
+    display:none;
+    margin:20px auto;
+    padding:20px;
+    max-width:650px;
+    border-radius:18px;
+    background:rgba(0,0,0,0.85);
+}
+
+#bloqueoBox{
+    border:2px solid red;
+    box-shadow:0 0 20px red;
+}
+
+#finalBox{
+    border:2px solid lime;
+    box-shadow:0 0 20px lime;
+}
+
+input{
+    padding:10px;
+    border-radius:10px;
+    border:none;
+    width:260px;
+    text-align:center;
+    font-size:16px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>⛏️ MINA VIRTUAL PRO</h1>
+
+<p><b>Acceso:</b> 2 créditos | <b>Recompensa máxima:</b> 50 puntos</p>
+
+<button onclick="iniciar()">🎮 Entrar a trabajar</button>
+<button onclick="wa()">📲 WhatsApp</button>
+
+<div id="panelJuego">
+
+    <h2>👷 Minero: <span id="jugadorNombre"></span></h2>
+
+    <div id="stats">
+        <div class="statBox">💎 Minerales: <span id="contador">0</span>/50</div>
+        <div class="statBox">🪙 Acumulado: <span id="puntos">0</span></div>
+        <div class="statBox">
+            Valores:<br>
+            🪙 Plata = 0.5<br>
+            🥇 Oro = 1<br>
+            💎 Diamante = 1.5
+        </div>
+    </div>
+
+    <div id="tablero"></div>
+
+    <div id="historial">
+        <b>📦 Cesta del minero:</b><br>
+    </div>
+
+</div>
+
+<!-- FINAL -->
+<div id="finalBox">
+    <h2>🏆 Trabajo completado</h2>
+    <p>Has descubierto los 50 minerales.</p>
+    <h3>Código ganador:</h3>
+    <h2 id="codigoFinal"></h2>
+
+    <input id="verificarInput" placeholder="Verificar código">
+    <button onclick="verificarCodigo()">🔍 Verificar</button>
+
+    <p id="resultadoVerif"></p>
+
+    <button onclick="waGanador()">📲 Enviar código por WhatsApp</button>
+</div>
+
+<!-- BLOQUEO -->
+<div id="bloqueoBox">
+    <h2>💥 BOMBA ENCONTRADA</h2>
+    <p>El trabajo se detuvo.</p>
+
+    <button onclick="waReintento()">📲 Quiero seguir trabajando</button>
+    <button onclick="reiniciar()">🔄 Volver a jugar</button>
+</div>
+
+<script>
+/* ======================
+   SONIDOS PRO (BEEP)
+====================== */
+function sonido(freq,dur){
+    let ctx=new AudioContext();
+    let osc=ctx.createOscillator();
+    let gain=ctx.createGain();
+    osc.frequency.value=freq;
+    gain.gain.value=0.07;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime+dur);
+}
+function sClick(){sonido(500,0.08);}
+function sMineral(){sonido(850,0.15);}
+function sBomba(){sonido(120,0.6);}
+function sVictoria(){sonido(1000,0.8);}
+
+/* ======================
+   SISTEMA PRO
+====================== */
+let tablero=[];
+let encontrados=0;
+let puntos=0;
+let bloqueado=false;
+let jugador="";
+let codigoGanador="";
+
+let codigosAcceso=["X7aQ9","M2kL8","P5zR1","A9bT4","Q3nV7"];
+let codigosPremio=[];
+for(let i=0;i<100;i++){
+ codigosPremio.push(
+  Math.random().toString(36).substring(2,8).toUpperCase()+
+  "-"+
+  Math.random().toString(36).substring(2,8)
+ );
+}
+
+function wa(){
+ window.open("https://wa.me/58752291?text=Hola%20me%20interesa%20participar%20en%20la%20mina%20virtual");
+}
+
+function iniciar(){
+ sClick();
+ jugador=prompt("👷 Inserta tu nombre de minero:");
+ if(!jugador) return;
+
+ let codigo=prompt("🔑 Inserta tu código de acceso:");
+ if(!codigosAcceso.includes(codigo)){
+   alert("❌ Código inválido.");
+   return;
+ }
+
+ document.getElementById("panelJuego").style.display="block";
+ document.getElementById("jugadorNombre").innerText=jugador;
+ crearTablero();
+}
+
+function crearTablero(){
+ let total=144;
+ tablero=Array(total).fill("vacio");
+
+ for(let i=0;i<50;i++){
+   let pos;
+   do{pos=Math.floor(Math.random()*total);}
+   while(tablero[pos]!="vacio");
+   tablero[pos]="mineral";
+ }
+
+ for(let i=0;i<15;i++){
+   let pos;
+   do{pos=Math.floor(Math.random()*total);}
+   while(tablero[pos]!="vacio");
+   tablero[pos]="bomba";
+ }
+
+ let cont=document.getElementById("tablero");
+ cont.innerHTML="";
+
+ for(let i=0;i<total;i++){
+   let div=document.createElement("div");
+   div.className="celda";
+   div.onclick=()=>revelar(i,div);
+   cont.appendChild(div);
+ }
+}
+
+function revelar(i,celda){
+ if(bloqueado) return;
+ if(celda.classList.contains("revelado")) return;
+
+ celda.classList.add("revelado");
+ sClick();
+
+ if(tablero[i]=="mineral"){
+   encontrados++;
+   sMineral();
+
+   let tipo=Math.random();
+   let icon="";
+   let valor=0;
+
+   if(tipo<0.4){icon="🪙";valor=0.5;}
+   else if(tipo<0.8){icon="🥇";valor=1;}
+   else{icon="💎";valor=1.5;}
+
+   puntos+=valor;
+   celda.innerText=icon;
+
+   document.getElementById("historial").innerHTML+=
+     `+ ${icon} (${valor})<br>`;
+
+   actualizar();
+
+   if(encontrados>=50) ganar();
+
+ } else if(tablero[i]=="bomba"){
+   celda.innerText="💣";
+   perder();
+ } else {
+   celda.innerText="⬛";
+ }
+}
+
+function actualizar(){
+ document.getElementById("contador").innerText=encontrados;
+ document.getElementById("puntos").innerText=puntos.toFixed(1);
+}
+
+function perder(){
+ bloqueado=true;
+ sBomba();
+ document.getElementById("bloqueoBox").style.display="block";
+}
+
+function ganar(){
+ bloqueado=true;
+ sVictoria();
+ codigoGanador=codigosPremio[Math.floor(Math.random()*codigosPremio.length)];
+ document.getElementById("finalBox").style.display="block";
+ document.getElementById("codigoFinal").innerText=codigoGanador;
+}
+
+function verificarCodigo(){
+ let val=document.getElementById("verificarInput").value.trim();
+ let res=document.getElementById("resultadoVerif");
+
+ if(codigosPremio.includes(val)){
+   res.innerHTML="✅ Código válido.";
+ } else {
+   res.innerHTML="❌ Código no compatible.";
+ }
+}
+
+function waGanador(){
+ window.open("https://wa.me/58752291?text=He%20completado%20la%20mina%20y%20mi%20codigo%20ganador%20es%20"+codigoGanador);
+}
+
+function waReintento(){
+ window.open("https://wa.me/58752291?text=Hola%20quiero%20seguir%20trabajando%20en%20la%20mina");
+}
+
+function reiniciar(){
+ location.reload();
+}
+</script>
+
+</body>
+  </html>
